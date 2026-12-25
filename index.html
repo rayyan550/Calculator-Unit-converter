@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pocket Calculator &amp; Converter</title>
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--page:#cdd6e3;--body:#f7f9fc;--ink:#172033;--mute:#647089;--key:#e8edf5;--fn:#d3dbe8;--op:#3655d8;--eq:#ffb23e;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--page:#070a12;--body:#121827;--ink:#eef2fb;--mute:#94a0ba;--key:#1e2739;--fn:#303b54;--op:#5573f2;color-scheme:dark}}
+:root[data-theme=dark]{--page:#070a12;--body:#121827;--ink:#eef2fb;--mute:#94a0ba;--key:#1e2739;--fn:#303b54;--op:#5573f2;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--page);color:var(--ink);font-family:Outfit,system-ui,sans-serif;display:grid;place-items:center}
+main{width:min(100%,480px);height:100%;background:var(--body);display:flex;flex-direction:column;padding:16px;gap:12px}
+
+button,select,input{font:inherit;color:inherit;border:0}
+button{cursor:pointer;touch-action:manipulation}
+button:active{filter:brightness(.88)}
+:focus-visible{outline:3px solid var(--eq);outline-offset:2px}
+nav{display:flex;background:var(--key);border-radius:99px;padding:4px}
+nav button{flex:1;padding:8px;border-radius:99px;background:none}
+nav button[aria-pressed=true]{background:var(--op);color:#fff}
+section{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
+[hidden]{display:none!important}
+.screen{flex:1;display:flex;flex-direction:column;justify-content:flex-end;text-align:right;overflow:hidden;min-height:80px}
+#history{color:var(--mute);min-height:1.4em;font-size:1.1rem;overflow-wrap:anywhere}
+#display{font-weight:300;font-size:3.4rem;line-height:1.15;overflow-wrap:anywhere}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.pad button{height:clamp(44px,9.5vh,92px);border-radius:22px;background:var(--key);font-size:1.6rem}
+.pad .fn{background:var(--fn)}.pad .op{background:var(--op);color:#fff}.pad .eq{background:var(--eq);color:#172033}
+#converter{overflow-y:auto;padding:6px}
+select,input{width:100%;background:var(--key);border-radius:16px;padding:12px 14px}
+.box{display:grid;gap:8px}
+.box input{font-size:2.2rem;font-weight:300;text-align:right;min-width:0}
+#out{background:none;border:2px solid var(--fn)}
+#swap{align-self:center;background:var(--eq);color:#172033;border-radius:99px;padding:10px 24px;font-weight:600}
+#rate{color:var(--mute);text-align:center;overflow-wrap:anywhere}
+/* iPhone-style colors, same in light and dark mode */
+body{background:#000}
+main{--body:#000;--ink:#fff;--mute:#8e8e93;--key:#333;--fn:#a5a5a5;--op:#e8912d;--eq:#e8912d;color:var(--ink);color-scheme:dark}
+
+.pad .fn{color:#000}
+.pad .eq{color:#fff}
+#swap{color:#fff}
+</style>
+</head>
+<body>
+<main>
+<nav>
+<button data-tab="calculator" aria-pressed="true">Calculator</button>
+<button data-tab="converter" aria-pressed="false">Converter</button>
+</nav>
+<section id="calculator">
+<div class="screen" aria-live="polite"><div id="history"></div><div id="display">0</div></div>
+<div class="pad" id="pad"></div>
+</section>
+<section id="converter" hidden>
+<select id="category" aria-label="Category"></select>
+<div class="box"><select id="from" aria-label="From unit"></select><input id="in" type="number" inputmode="decimal" value="1" aria-label="Value"></div>
+<button id="swap">⇅ Swap units</button>
+<div class="box"><select id="to" aria-label="To unit"></select><input id="out" readonly aria-label="Result"></div>
+<p id="rate"></p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>Number.isFinite(n)?String(Number(n.toPrecision(12))):'Error';
+
+/* Calculator: tokens alternate number, operator, number */
+let t=['0'],done=false,hist='';
+const isOp=x=>['+','−','×','÷'].includes(x);
+function solve(tok){
+  const s=[Number(tok[0])];
+  for(let i=1;i<tok.length;i+=2){
+    const o=tok[i],n=Number(tok[i+1]);
+    if(o==='×')s[s.length-1]*=n;
+    else if(o==='÷')s[s.length-1]/=n;
+    else s.push(o==='−'?-n:n);
+  }
+  return s.reduce((a,b)=>a+b);
+}
+function press(k){
+  if(t[0]==='Error'){t=['0'];done=false;if(!/[0-9.]/.test(k))k='C';}
+  let i=t.length-1,last=t[i];
+  if(/^[0-9.]$/.test(k)){
+    if(done){t=['0'];i=0;last='0';hist='';done=false;}
+    if(isOp(last))t.push(k==='.'?'0.':k);
+    else if(k==='.'){if(!/[.e]/.test(last))t[i]+='.';}
+    else if(last==='0'||last==='-0')t[i]=last.replace('0',k);
+    else if(last.replace(/\D/g,'').length<15)t[i]+=k;
+  }else if(isOp(k)){
+    done=false;hist='';
+    if(isOp(last))t[i]=k;else t.push(k);
+  }else if(k==='C'){t=['0'];hist='';done=false;}
+  else if(k==='⌫'){
+    if(done){hist='';return show();}
+    if(isOp(last))t.pop();
+    else{t[i]=last.slice(0,-1);if(t[i]===''||t[i]==='-'){if(i)t.pop();else t[0]='0';}}
+  }else if(k==='±'){
+    if(isOp(last))t.push('-0');
+    else t[i]=last.startsWith('-')?last.slice(1):'-'+last;
+  }else if(k==='%'&&!isOp(last)){
+    let v=Number(last)/100;
+    if(t[i-1]==='+'||t[i-1]==='−')v*=solve(t.slice(0,i-1));
+    t[i]=fmt(v);done=false;
+  }else if(k==='='&&!done){
+    if(isOp(last))t.pop();
+    hist=t.join(' ')+' =';
+    t=[fmt(solve(t))];done=true;
+  }
+  show();
+}
+function show(){
+  const text=t.join(' ');
+  $('history').textContent=hist;
+  $('display').textContent=text;
+  $('display').style.fontSize=text.length>16?'1.8rem':text.length>9?'2.5rem':'3.4rem';
+}
+for(const k of ['C','±','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','⌫','0','.','=']){
+  const b=document.createElement('button');
+  b.textContent=k;
+  b.className=k==='='?'eq':isOp(k)?'op':/[C±%]/.test(k)?'fn':'';
+  if(k==='⌫')b.setAttribute('aria-label','Backspace');
+  b.onclick=()=>press(k);
+  $('pad').append(b);
+}
+addEventListener('keydown',e=>{
+  if($('calculator').hidden||e.ctrlKey||e.metaKey)return;
+  if(e.key==='Enter'&&e.target.closest('nav'))return;
+  const k={'*':'×','/':'÷','-':'−',Enter:'=',Backspace:'⌫',Escape:'C',Delete:'C'}[e.key]||e.key;
+  if(/^[0-9.+=%]$/.test(k)||['×','÷','−','⌫','C'].includes(k)){e.preventDefault();press(k);}
+});
+
+/* Converter: each factor is the size of one unit in the category's base unit */
+const U={
+  Length:{Metre:1,Kilometre:1000,Centimetre:.01,Millimetre:.001,Mile:1609.344,Yard:.9144,Foot:.3048,Inch:.0254},
+  Weight:{Kilogram:1,Gram:.001,Milligram:1e-6,Tonne:1000,Quintal:100,Pound:.45359237,Ounce:.028349523125},
+  Temperature:{Celsius:1,Fahrenheit:1,Kelvin:1},
+  Area:{'Square metre':1,'Square kilometre':1e6,'Square foot':.09290304,'Square yard':.83612736,Acre:4046.8564224,Hectare:10000},
+  Volume:{Litre:1,Millilitre:.001,'Cubic metre':1000,'US gallon':3.785411784,'UK gallon':4.54609,'US cup':.2365882365},
+  Speed:{'Kilometres per hour':1/3.6,'Metres per second':1,'Miles per hour':.44704,Knot:1852/3600},
+  Time:{Second:1,Minute:60,Hour:3600,Day:86400,Week:604800},
+  Data:{Byte:1,'KB (1024 bytes)':1024,'MB (1024 KB)':1048576,'GB (1024 MB)':1073741824,'TB (1024 GB)':1099511627776}
+};
+const cat=$('category'),from=$('from'),to=$('to'),input=$('in');
+const fill=(el,list)=>el.replaceChildren(...list.map(x=>new Option(x,x)));
+function convert(v,a,b){
+  if(cat.value!=='Temperature')return v*U[cat.value][a]/U[cat.value][b];
+  const c=a==='Celsius'?v:a==='Fahrenheit'?(v-32)*5/9:v-273.15;
+  return b==='Celsius'?c:b==='Fahrenheit'?c*9/5+32:c+273.15;
+}
+function update(){
+  const v=input.value===''?NaN:Number(input.value);
+  $('out').value=Number.isNaN(v)?'':fmt(convert(v,from.value,to.value));
+  $('rate').textContent='1 '+from.value+' = '+fmt(convert(1,from.value,to.value))+' '+to.value;
+}
+function setCategory(){
+  const units=Object.keys(U[cat.value]);
+  fill(from,units);fill(to,units);to.selectedIndex=1;update();
+}
+fill(cat,Object.keys(U));
+cat.onchange=setCategory;
+from.onchange=to.onchange=input.oninput=update;
+$('swap').onclick=()=>{[from.value,to.value]=[to.value,from.value];update();};
+setCategory();
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>{
+    x.setAttribute('aria-pressed',x===b);
+    $(x.dataset.tab).hidden=x!==b;
+  });
+  b.blur();
+});
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
