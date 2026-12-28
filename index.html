@@ -36,7 +36,7 @@ section{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
 #converter{overflow-y:auto;padding:6px}
 select,input{width:100%;background:var(--key);border-radius:16px;padding:12px 14px}
 .box{display:grid;gap:8px}
-.box input{font-size:2.2rem;font-weight:300;text-align:right;min-width:0}
+.box input{font-size:2.2rem;font-weight:300;text-align:left;min-width:0}
 #out{background:none;border:2px solid var(--fn)}
 #swap{align-self:center;background:var(--eq);color:#172033;border-radius:99px;padding:10px 24px;font-weight:600}
 #rate{color:var(--mute);text-align:center;overflow-wrap:anywhere}
@@ -49,7 +49,22 @@ main{--body:#000;--ink:#fff;--mute:#8e8e93;--key:#333;--fn:#a5a5a5;--op:#e8912d;
 #swap{color:#fff}
 #category{outline:3px solid var(--eq);outline-offset:2px}
 #from:focus,#to:focus{outline:none}
-#converter{justify-content:safe center}
+#converter{justify-content:flex-start;padding-top:80px}
+#money{overflow-y:auto;padding:6px}
+.seg{display:flex;justify-content:center;gap:28px;padding-top:24px}
+.seg button{width:110px;display:flex;flex-direction:column;align-items:center;gap:8px;background:none;line-height:1.25}
+.seg svg{width:68px;height:68px;padding:15px;border-radius:18px;background:var(--eq);color:#fff;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#back{align-self:flex-start;background:none;color:var(--eq);padding:4px 0;margin-top:20px;flex-shrink:0}
+.view{display:flex;flex-direction:column;gap:12px}
+.view label{display:grid;gap:6px;color:var(--mute)}
+.view label input,.view label select{color:var(--ink)}
+.row{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+.result{text-align:center;color:var(--mute);overflow-wrap:anywhere}
+.result strong{display:block;color:var(--eq);font-size:2.6rem;font-weight:400}
+#cswap{align-self:center;background:var(--eq);color:#fff;border-radius:99px;padding:10px 24px;font-weight:600}
+#cout{background:none;border:2px solid var(--fn)}
+#cnote{color:var(--mute);text-align:center;font-size:.9rem}
+#cnote a{color:inherit}
 </style>
 </head>
 <body>
@@ -57,6 +72,7 @@ main{--body:#000;--ink:#fff;--mute:#8e8e93;--key:#333;--fn:#a5a5a5;--op:#e8912d;
 <nav>
 <button data-tab="calculator" aria-pressed="true">Calculator</button>
 <button data-tab="converter" aria-pressed="false">Converter</button>
+<button data-tab="money" aria-pressed="false">Money</button>
 </nav>
 <section id="calculator">
 <div class="screen" aria-live="polite"><div id="history"></div><div id="display">0</div></div>
@@ -68,6 +84,24 @@ main{--body:#000;--ink:#fff;--mute:#8e8e93;--key:#333;--fn:#a5a5a5;--op:#e8912d;
 <button id="swap">⇅ Swap units</button>
 <div class="box"><select id="to" aria-label="To unit"></select><input id="out" readonly aria-label="Result"></div>
 <p id="rate"></p>
+</section>
+<section id="money" hidden>
+<div class="seg"><button data-view="emi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg><span>EMI calculator</span></button><button data-view="currency"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg><span>Currency converter</span></button></div>
+<button id="back" hidden>‹ Back</button>
+<div class="view" id="emi" hidden>
+<label>Loan amount (₹)<input id="loan" type="number" inputmode="decimal" min="0" value="500000"></label>
+<label>Interest rate (% per year)<input id="int" type="number" inputmode="decimal" min="0" step="0.05" value="9"></label>
+<label for="ten">Loan tenure</label>
+<div class="row"><input id="ten" type="number" inputmode="numeric" min="1" value="5"><select id="tenunit" aria-label="Tenure unit"><option value="12">Years</option><option value="1">Months</option></select></div>
+<p class="result" aria-live="polite">Monthly EMI<strong id="emiout"></strong><span id="emiinfo"></span></p>
+</div>
+<div class="view" id="currency" hidden>
+<div class="box"><select id="cfrom" aria-label="From currency"></select><input id="cin" type="number" inputmode="decimal" value="1" aria-label="Amount"></div>
+<button id="cswap">⇅ Swap currencies</button>
+<div class="box"><select id="cto" aria-label="To currency"></select><input id="cout" readonly aria-label="Converted amount"></div>
+<p class="result" id="crate" aria-live="polite"></p>
+<p id="cnote"><span id="cdate"></span><br><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></p>
+</div>
 </section>
 </main>
 <script>
@@ -179,6 +213,61 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   });
   b.blur();
 });
+
+/* EMI */
+const inr=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n);
+function emi(){
+  const p=Number($('loan').value),r=Number($('int').value)/1200,n=Math.round($('ten').value*$('tenunit').value);
+  const ok=p>0&&n>0&&r>=0&&$('int').value!=='';
+  const m=ok?(r?p*r/(1-Math.pow(1+r,-n)):p/n):NaN;
+  $('emiout').textContent=ok?inr(m):'–';
+  $('emiinfo').textContent=ok?'Total interest '+inr(m*n-p)+', total payment '+inr(m*n):'Enter amount, rate and tenure';
+}
+['loan','int','ten','tenunit'].forEach(id=>$(id).oninput=emi);
+emi();
+
+/* Currency: rates are per 1 USD, so any pair is to/from */
+let fx=null,loading=false;
+try{fx=JSON.parse(localStorage.getItem('fx'));}catch(e){}
+const cf=$('cfrom'),ct=$('cto');
+function fillCurrencies(){
+  const a=cf.value||'USD',b=ct.value||'INR';
+  let names;try{names=new Intl.DisplayNames(['en'],{type:'currency'});}catch(e){}
+  for(const el of [cf,ct])el.replaceChildren(...Object.keys(fx.rates).sort().map(c=>new Option(names?c+', '+names.of(c):c,c)));
+  cf.value=a;ct.value=b;
+}
+function fxUpdate(){
+  if(!fx)return;
+  const rate=fx.rates[ct.value]/fx.rates[cf.value],v=$('cin').value;
+  $('cout').value=v===''?'':(v*rate).toFixed(2);
+  $('crate').textContent='1 '+cf.value+' = '+Number(rate.toPrecision(6))+' '+ct.value;
+  $('cdate').textContent='Rates from '+new Date(fx.time_last_update_unix*1000).toLocaleDateString('en-IN',{dateStyle:'medium'});
+}
+async function loadRates(){
+  if(loading||(fx&&Date.now()<fx.time_next_update_unix*1000))return;
+  loading=true;
+  if(!fx)$('crate').textContent='Loading rates…';
+  try{
+    const d=await (await fetch('https://open.er-api.com/v6/latest/USD')).json();
+    if(d.result!=='success')throw new Error();
+    fx=d;fillCurrencies();fxUpdate();
+    try{localStorage.setItem('fx',JSON.stringify(d));}catch(e){}
+  }catch(e){
+    if(!fx)$('crate').textContent='Could not load rates. Check your internet and go back and open Currency converter again.';
+  }
+  loading=false;
+}
+if(fx){fillCurrencies();fxUpdate();}
+cf.onchange=ct.onchange=$('cin').oninput=fxUpdate;
+$('cswap').onclick=()=>{[cf.value,ct.value]=[ct.value,cf.value];fxUpdate();};
+function openTool(id){
+  document.querySelector('.seg').hidden=!!id;
+  $('back').hidden=!id;
+  for(const v of ['emi','currency'])$(v).hidden=v!==id;
+  if(id==='currency')loadRates();
+}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>openTool(b.dataset.view));
+$('back').onclick=()=>openTool('');
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
